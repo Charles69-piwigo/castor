@@ -4,6 +4,24 @@
 const htmlLang = document.documentElement.lang; // ex: "fr" ou "en"
 //*console.log("langue = " ,htmlLang);
 
+// Macadamia (Piwigo 17) masque la barre de menu, et ne la met pas dans toutes les pages :
+// le témoin de diffusion est placé dans <body>, et créé s'il manque
+var macadamPicture = document.querySelector(".macadam-picture-container");
+if (document.querySelector(".macadam-sidebar-nav")) { placeStatusButton(); }
+
+function placeStatusButton() {
+  var btn = document.getElementById("castor-btn-cast-etat");
+  if (!btn) {
+    btn = document.createElement("a");
+    btn.id = "castor-btn-cast-etat";
+    btn.className = "castor-menubar-btn";
+    btn.style.display = "none";
+    btn.onclick = function() { stopCast(); };
+    btn.innerHTML = '<svg class="castor-icon" width="17" height="17" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path id="castor-icon-cast-etat" d="M1 18v3h3c0-1.66-1.34-3-3-3Zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7Zm0-4v2a9 9 0 0 1 9 9h2c0-6.08-4.93-11-11-11Zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Z"/></svg>';
+  }
+  document.body.appendChild(btn);
+}
+
 var session = null;
 var btnCast = document.getElementById("castor-btn-cast"),
     iconPath = document.getElementById("castor-icon-cast");
@@ -38,8 +56,8 @@ function showCastMessage(msg) {
     box = document.createElement("div");
     box.id = "castor-alert";
     box.className = "castor-alert";
-    document.body.appendChild(box);
   }
+  document.body.appendChild(box);  // sorti du bloc du bouton : invisible sinon dans un menu fermé
   box.textContent = msg;
   box.style.display = "block";
   clearTimeout(alertTimer);
@@ -119,6 +137,65 @@ function changePage() {
       } else {
         //*console.log("Cast non actif");
       }
+  }
+}
+
+// MACADAMIA (Piwigo 17) =========================================
+// Son plein écran change de photo sans recharger la page : la TV suit la photo affichée
+
+if (macadamPicture) {
+  // sur mobile, un clic dans la zone de la photo ouvre le plein écran : pas depuis la télécommande
+  var macadamRemote = document.getElementById("castor-remote");
+  if (macadamRemote) { macadamRemote.addEventListener("click", function(e) { e.stopPropagation(); }); }
+
+  var firstMedia = { id: activeImageId(), url: window.jsUrl, mime: window.jsMime, title: window.jsTitle };
+  var followedId = firstMedia.id;
+  var followTimer = null;
+
+  new MutationObserver(function() {
+    var id = activeImageId();
+    if (!id || id === followedId) { return; }
+    followedId = id;
+    clearTimeout(followTimer);
+    followTimer = setTimeout(function() { followImage(id); }, 300);  // défilement rapide : seulement la dernière
+  }).observe(macadamPicture, { subtree: true, attributes: true, attributeFilter: ["class"] });
+}
+
+function activeImageId() {
+  var thumb = macadamPicture.querySelector(".strip-thumb-item.active");
+  return thumb ? thumb.getAttribute("data-image-id") : null;
+}
+
+function followImage(id) {
+  if (id === firstMedia.id) {
+    setMedia(firstMedia);
+    return;
+  }
+  var root = macadamPicture.getAttribute("data-root-url") || "";
+  fetch(root + "ws.php?format=json&method=pwg.images.getInfo&image_id=" + id, { credentials: "same-origin" })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var info = data && data.result;
+      var ext = info && info.file ? info.file.split(".").pop().toLowerCase() : "";
+      var mimes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
+      // vidéo : le plein écran n'en montre que la vignette, la TV garde le média précédent
+      if (id !== followedId || !mimes[ext] || !info.derivatives || !info.derivatives.xlarge) { return; }
+      setMedia({
+        url: new URL(info.derivatives.xlarge.url, document.baseURI).href,
+        mime: mimes[ext],
+        title: info.name || info.file
+      });
+    })
+    .catch(function(err) { console.warn("castor : photo suivante non lue", err); });
+}
+
+function setMedia(media) {
+  window.jsUrl = media.url;
+  window.jsMime = media.mime;
+  window.jsTitle = media.title;
+  if (sessionStorage.getItem("castState") === "1" && session) {
+    sessionStorage.setItem("urlPrevMedia", media.url);
+    loadMedia();
   }
 }
 
@@ -203,7 +280,7 @@ function castOff() {   /// si stopApp réeussi
     btnPicture.setAttribute("title", message); // Modification du title
   }
   if (iconPicture) {
-    iconPicture.style.fill = "#fff"; // blanc
+    iconPicture.style.fill = ""; // couleur de cast.css (blanc, ou celle du texte sous Macadamia)
   }
   // Cacher l'icone d'état de la barre de menu (récupération dynamique au cas où)
   var btnEtat = btnCastEtat || document.getElementById("castor-btn-cast-etat");

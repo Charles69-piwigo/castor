@@ -10,6 +10,7 @@
  * - uses_plugin_actions: Whether the theme supports PLUGIN_PICTURE_ACTIONS variable
  * - menubar_selector: CSS selector for menubar status icon placement
  * - extra_classes: Additional CSS classes to add to buttons for theme compatibility
+ * - list_item: false when the theme already puts each button in its own <li> (default: true)
  */
 
 defined('PHPWG_ROOT_PATH') or die('Hacking attempt!');
@@ -60,6 +61,15 @@ function castor_get_all_theme_configs() {
                 'uses_plugin_actions' => true,
                 'menubar_selector' => '',
                 'extra_classes' => '',
+            ],
+
+            // Macadamia (Piwigo 17): each button is a row of the gear menu
+            'macadamia' => [
+                'toolbar_selector' => '.macadam-actions-zone .album-dropdown-menu',
+                'uses_plugin_actions' => true,
+                'menubar_selector' => '',
+                'extra_classes' => '',
+                'list_item' => false,
             ],
 
             // Default configuration for unknown themes

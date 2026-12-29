@@ -8,10 +8,32 @@ Author: Charles69
 Author URI:
 */
 
+/*
+ * Copyright (C) 2025-2026 Charles69
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Logiciel libre : vous pouvez le redistribuer et le modifier selon les termes de la GNU General
+ * Public License publiée par la Free Software Foundation, en version 2 ou, à votre choix, toute
+ * version ultérieure. Il est distribué SANS AUCUNE GARANTIE. Texte complet : fichier LICENSE.
+ */
+
 
  // ============  VERSIONS =========================================================
  // historique des versions
  /*
+version 4.0 - 29/12/2026 (regroupe 3.7a.1 et 3.7a.2)
+  compatible Piwigo 16.5 et 17
+  licence du plugin : GPL version 2 ou ultérieure (fichier LICENSE)
+  index.php ajouté dans css, images et template
+  Piwigo 17 / thème Macadamia : le bouton ne réagissait pas, le pied de page de ce thème n'affiche pas
+  « footer_elements ». cast.js et cast_sender.js passent par le chargeur de scripts du cœur
+  (func_combine_script), cast.css par l'en-tête : affichés par tous les thèmes en 16 comme en 17
+  bouton ajouté avec add_picture_button (une ligne « Chromecast » dans le menu de Macadamia)
+  Macadamia : icône lisible sur fond clair, témoin de diffusion affiché en bas à gauche (la barre de
+  menu y est masquée), la TV suit les photos en plein écran, la télécommande n'y ouvre plus le plein écran
+  message d'alerte toujours visible, même si le menu qui contient le bouton est fermé
+  scripts plus chargés dans l'administration
+
 version 3.7a - 28/10/2026
   vidéos : streamType, métadonnées (titre), autoplay et message d'erreur à l'envoi
   vidéos : détection de toute la famille video/* (webm, mov, m4v...), plus seulement video/mp4
@@ -100,10 +122,38 @@ include_once(CAST_PATH . 'theme_config.php');
 // SCRIPT =======================================================================================
 // ajoute les scripts Google js Cast.js et css + fallback JS pour thèmes incompatibles
 
+add_event_handler('loc_begin_page_header', 'cast_add_head');
+function cast_add_head()
+{
+    global $template;
+
+    if (defined('IN_ADMIN') && IN_ADMIN) {
+        return;
+    }
+
+    // numéro de version = date du fichier : force les navigateurs à recharger cast.css modifié
+    // le callback doit exister avant le chargement de cast_sender.js (cast.js le relaie ensuite)
+    $template->append('head_elements', '
+    <link rel="stylesheet" href="' . get_root_url() . 'plugins/castor/css/cast.css?v=' . @filemtime(CAST_PATH . 'css/cast.css') . '" />
+    <script>
+    window.castApiLoaded = undefined;
+    window["__onGCastApiAvailable"] = function(loaded, errorInfo) {
+        window.castApiLoaded = loaded;
+        window.castApiError = errorInfo;
+        if (typeof castorApiReady === "function") { castorApiReady(loaded, errorInfo); }
+    };
+    </script>
+    ');
+}
+
 add_event_handler('loc_begin_page_tail', 'cast_add_api');
 function cast_add_api()
 {
     global $page, $template;
+
+    if (defined('IN_ADMIN') && IN_ADMIN) {
+        return;
+    }
 
     // Get current theme safely
     $current_theme = castor_get_current_theme();
@@ -113,30 +163,23 @@ function cast_add_api()
     $needs_fallback = castor_needs_js_fallback($current_theme);
     $toolbar_selector = castor_get_toolbar_selector($current_theme);
 
-    // numéro de version = date du fichier : force les navigateurs à recharger cast.js / cast.css modifiés
-    $cast_ver_js  = @filemtime(CAST_PATH . 'cast.js');
-    $cast_ver_css = @filemtime(CAST_PATH . 'css/cast.css');
-
-    // Base scripts and CSS
-    // le callback doit exister avant le chargement de cast_sender.js (cast.js le relaie ensuite)
-    $scripts = '
-    <script>
-    window.castApiLoaded = undefined;
-    window["__onGCastApiAvailable"] = function(loaded, errorInfo) {
-        window.castApiLoaded = loaded;
-        window.castApiError = errorInfo;
-        if (typeof castorApiReady === "function") { castorApiReady(loaded, errorInfo); }
-    };
-    </script>
-    <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js"></script>
-    <script src="plugins/castor/cast.js?v=' . $cast_ver_js . '"></script>
-    <link rel="stylesheet" href="plugins/castor/css/cast.css?v=' . $cast_ver_css . '" />
-    ';
+    // Chargeur de scripts du cœur, et pas « footer_elements » : le thème Macadamia (Piwigo 17) ne l'affiche pas
+    $template->func_combine_script(array(
+        'id'      => 'castor',
+        'load'    => 'footer',
+        'path'    => 'plugins/castor/cast.js',
+        'version' => @filemtime(CAST_PATH . 'cast.js'),
+    ));
+    // Script officiel de Google, chargé à part : s'il est lent ou bloqué, il ne retarde pas les autres scripts
+    $template->func_combine_script(array(
+        'id'   => 'castor.sender',
+        'load' => 'async',
+        'path' => 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js',
+    ));
 
     // Add JavaScript fallback for themes that don't support PLUGIN_PICTURE_ACTIONS
     if ($needs_fallback) {
-        $scripts .= '
-    <script>
+        $template->block_footer_script(array(), '
     document.addEventListener("DOMContentLoaded", function() {
         // Check if Cast button was injected via template
         if (!document.getElementById("castor-btn-cast")) {
@@ -180,22 +223,17 @@ function cast_add_api()
             }
         }
     });
-    </script>
-    ';
+    ');
     }
 
     // Add theme class to body for CSS targeting
     if (!empty($current_theme)) {
-        $scripts .= '
-    <script>
+        $template->block_footer_script(array(), '
     document.addEventListener("DOMContentLoaded", function() {
         document.body.classList.add("theme-' . addslashes($current_theme) . '");
     });
-    </script>
-    ';
+    ');
     }
-
-    $template->append('footer_elements', $scripts);
 }
 
 // =========================================================================================
@@ -253,7 +291,8 @@ function cast_picture_toolbar()
 
         // Assigner le template au bloc d'actions
         $template->set_filename('cast_button', $tpl_file);
-        $template->concat('PLUGIN_PICTURE_ACTIONS', $template->parse('cast_button', true));
+        $template->assign('CASTOR_LIST_ITEM', !isset($theme_config['list_item']) || $theme_config['list_item']);
+        $template->add_picture_button($template->parse('cast_button', true));
     }
     // If theme doesn't support PLUGIN_PICTURE_ACTIONS, the JS fallback will handle injection
 }
@@ -400,13 +439,8 @@ function castAddVariables()  {
     // Charger le template
     $template->set_filenames(array('cast_footer' => realpath(PHPWG_PLUGINS_PATH . 'castor/template/cast_var.tpl')));
 
-    // Capturer le rendu du template
-    ob_start();
+    // Ajoute directement les variables à la page, avant les scripts du pied de page
     $template->parse('cast_footer');
-    $footer_content = ob_get_clean(); // Capture le HTML généré
-
-    // Ajouter ce contenu dans footer_elements
-    $template->append('footer_elements', $footer_content);
 }
 
 // -----------------------------------------------------------------------------------------------

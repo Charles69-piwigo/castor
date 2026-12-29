@@ -49,6 +49,11 @@
     flex-shrink: 0 !important;
 }
 
+/* Libellé : affiché seulement dans le menu de Macadamia */
+.castor-label {
+    display: none;
+}
+
 /* Default icon color - will be overridden by JavaScript for cast state */
 #castor-icon-cast,
 #castor-icon-cast-etat {
@@ -239,6 +244,55 @@
    ----------------------------------------------------------------------------- */
 .theme-modus .castor-btn {
     padding: 2px 6px !important;
+}
+
+/* -----------------------------------------------------------------------------
+   Theme-specific overrides - Macadamia (Piwigo 17)
+   ----------------------------------------------------------------------------- */
+/* Menu de la roue dentée, sur fond clair */
+.macadam-actions-zone .castor-btn {
+    display: flex !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    padding: 0 !important;
+}
+
+.macadam-actions-zone .castor-icon {
+    width: 20px;
+    height: 20px;
+}
+
+.macadam-actions-zone #castor-icon-cast {
+    fill: currentColor;
+}
+
+.macadam-actions-zone .castor-label {
+    display: inline;
+}
+
+/* Témoin de diffusion : ce thème masque la barre de menu, cast.js le place dans <body> */
+body > .castor-menubar-btn {
+    position: fixed;
+    left: 12px;
+    bottom: 24px;
+    z-index: 1050;
+    width: 36px;
+    height: 36px;
+    padding: 9px;
+    line-height: 0;
+    background: #fff;
+    border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+@media (max-width: 768px) {
+    body > .castor-menubar-btn {
+        bottom: 84px;
+    }
+}
+
+.macadam-in-fullscreen #castor-remote {
+    display: none !important;
 }
 
 /* -----------------------------------------------------------------------------
